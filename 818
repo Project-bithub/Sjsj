@@ -1,0 +1,67 @@
+local Players = game:GetService("Players")
+local localPlayer = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Send")
+
+local GunName = "P226"
+local ProjectileSpeed = 600
+local FireInterval = 0.09
+local lastFire = 0
+
+local function getGunOrigin(char)
+    if not char then return camera.CFrame.Position end
+    local gun = char:FindFirstChild(GunName)
+    if gun then
+        local handle = gun:FindFirstChild("Handle") or gun:FindFirstChildWhichIsA("BasePart")
+        if handle and handle.Position then return handle.Position end
+    end
+    return camera.CFrame.Position
+end
+
+local function predictPosition(targetRootPos, targetVelocity, originPos, projSpeed)
+    local displacement = targetRootPos - originPos
+    local distance = displacement.Magnitude
+    if projSpeed <= 0 then return targetRootPos end
+    local travelTime = distance / projSpeed
+    return targetRootPos + targetVelocity * travelTime
+end
+
+local function fireAtTarget(target)
+    if not target or not target.Character then return end
+    local head = target.Character:FindFirstChild("Head")
+    local myChar = localPlayer.Character
+    if not head or not myChar then return end
+
+    local originPos = getGunOrigin(myChar)
+    local targetVel = head.Velocity or (head.AssemblyLinearVelocity or Vector3.new())
+    local predictedPos = predictPosition(head.Position, targetVel, originPos, ProjectileSpeed)
+
+    if tick() - lastFire >= FireInterval then
+        lastFire = tick()
+        local gunInstance = myChar:FindFirstChild(GunName)
+        if not gunInstance then return end
+
+        local args = {
+            8309,
+            "shoot_gun",
+            gunInstance,
+            CFrame.new(originPos, predictedPos),
+            {
+                {
+                    {
+                        Normal = Vector3.yAxis,
+                        Instance = head,
+                        Position = predictedPos
+                    }
+                }
+            }
+        }
+
+        pcall(function()
+            Remote:FireServer(unpack(args))
+        end)
+    end
+end
+
